@@ -1,0 +1,400 @@
+
+#include <iostream>
+#include <string>
+#include <conio.h>   // _getch() : lire une touche sans appuyer sur Entree
+#include <windows.h> // Fonctions Windows pour manipuler la console
+
+using namespace std;
+
+// Structure contenant les informations d'un joueur
+struct Player
+{
+    string name;
+    int score;
+};
+
+// Efface le contenu de la console sans changer de fenetre
+void clearScreen()
+{
+    // Recuperation du handle de la sortie console
+    HANDLE console = GetStdHandle(STD_OUTPUT_HANDLE);
+
+    // Structure contenant les informations de la console
+    CONSOLE_SCREEN_BUFFER_INFO info;
+
+    // Recuperation des informations du buffer
+    GetConsoleScreenBufferInfo(console, &info);
+
+    // Coordonnees du coin superieur gauche
+    COORD origin = { 0, 0 };
+
+    DWORD written;
+
+    // Remplace tous les caracteres du buffer par des espaces
+    FillConsoleOutputCharacter(
+        console, ' ',
+        info.dwSize.X * info.dwSize.Y,
+        origin, &written
+    );
+
+    // Reinitialise les attributs visuels des caracteres
+    FillConsoleOutputAttribute(
+        console, info.wAttributes,
+        info.dwSize.X * info.dwSize.Y,
+        origin, &written
+    );
+
+    // Replace le curseur au debut de la console
+    SetConsoleCursorPosition(console, origin);
+}
+
+// Initialise toutes les cases du plateau avec des espaces
+void resetBoard(char board[3][3])
+{
+    // Parcours des 3 lignes
+    for (int row = 0; row < 3; ++row)
+    {
+        // Parcours des 3 colonnes
+        for (int column = 0; column < 3; ++column)
+        {
+            board[row][column] = ' ';
+        }
+    }
+}
+
+// Affiche le plateau, les joueurs, les scores et le curseur
+void drawBoard(
+    char board[3][3],
+    int rowCursor,
+    int columnCursor,
+    Player player1,
+    Player player2,
+    int currentPlayer
+)
+{
+    clearScreen();
+
+    cout << "MORPION" << endl;
+
+    // Affichage des noms et des scores
+    cout << player1.name << " (X): " << player1.score
+        << "  -  "
+        << player2.name << " (O): " << player2.score << endl;
+
+    // Affichage du joueur dont c'est le tour
+    cout << "Tour de "
+        << (currentPlayer == 1 ? player1.name : player2.name)
+        << endl;
+
+    cout << endl;
+
+    // Parcours du plateau
+    for (int row = 0; row < 3; ++row)
+    {
+        cout << " ";
+
+        for (int column = 0; column < 3; ++column)
+        {
+            // Si la case actuelle correspond au curseur
+            if (row == rowCursor && column == columnCursor)
+            {
+                // Encadre la case selectionnee
+                cout << '[' << board[row][column] << ']';
+            }
+            else
+            {
+                // Affiche normalement les autres cases
+                cout << ' ' << board[row][column] << ' ';
+            }
+
+            // Affiche les separateurs verticaux
+            if (column < 2)
+            {
+                cout << '|';
+            }
+        }
+
+        cout << endl;
+
+        // Affiche les separateurs horizontaux
+        if (row < 2)
+        {
+            cout << "-----------" << endl;
+        }
+    }
+
+    cout << endl;
+
+    // Instructions de deplacement
+    cout << "Fleches ou ZQSD: deplacer  Entree: jouer  Echap: quitter"
+        << endl;
+}
+
+// Verifie si un joueur possede une combinaison gagnante
+bool hasWon(char board[3][3], char symbol)
+{
+    // Parcours des lignes et des colonnes
+    for (int index = 0; index < 3; ++index)
+    {
+        // Verification de la ligne actuelle
+        if (board[index][0] == symbol &&
+            board[index][1] == symbol &&
+            board[index][2] == symbol)
+        {
+            return true;
+        }
+
+        // Verification de la colonne actuelle
+        if (board[0][index] == symbol &&
+            board[1][index] == symbol &&
+            board[2][index] == symbol)
+        {
+            return true;
+        }
+    }
+
+    // Verification des deux diagonales
+    return
+        (board[0][0] == symbol &&
+            board[1][1] == symbol &&
+            board[2][2] == symbol)
+
+        ||
+
+        (board[0][2] == symbol &&
+            board[1][1] == symbol &&
+            board[2][0] == symbol);
+}
+
+// Verifie si toutes les cases du plateau sont occupees
+bool isFull(char board[3][3])
+{
+    for (int row = 0; row < 3; ++row)
+    {
+        for (int column = 0; column < 3; ++column)
+        {
+            // Une seule case vide suffit pour dire que le plateau
+            // n'est pas encore complet
+            if (board[row][column] == ' ')
+            {
+                return false;
+            }
+        }
+    }
+
+    // Aucune case vide : le plateau est complet
+    return true;
+}
+
+int main()
+{
+    // Configuration de la langue de la console
+    setlocale(LC_ALL, "French_France.1252");
+
+    // Creation des deux joueurs avec un score initial de 0
+    Player player1 = { "Joueur 1", 0 };
+    Player player2 = { "Joueur 2", 0 };
+
+    // Recuperation du nom du premier joueur
+    cout << "Joueur 1, entrez votre nom: ";
+    getline(cin, player1.name);
+
+    // Si aucun nom n'est saisi, utilisation du nom par defaut
+    if (player1.name.empty())
+    {
+        player1.name = "Joueur 1";
+    }
+
+    // Recuperation du nom du deuxieme joueur
+    cout << "Joueur 2, entrez votre nom: ";
+    getline(cin, player2.name);
+
+    if (player2.name.empty())
+    {
+        player2.name = "Joueur 2";
+    }
+
+    // Declaration du plateau : 3 lignes et 3 colonnes
+    char board[3][3];
+
+    // Boucle principale : permet de recommencer une partie
+    while (true)
+    {
+        // Reinitialisation du plateau avant chaque partie
+        resetBoard(board);
+
+        // Position initiale du curseur
+        int rowCursor = 0;
+        int columnCursor = 0;
+
+        // Le joueur 1 commence
+        int currentPlayer = 1;
+
+        // Boucle de la partie actuelle
+        while (true)
+        {
+            // Actualisation de l'affichage
+            drawBoard(
+                board,
+                rowCursor,
+                columnCursor,
+                player1,
+                player2,
+                currentPlayer
+            );
+
+            // Lecture d'une touche sans attendre Entree
+            int key = _getch();
+
+            // Les fleches directionnelles renvoient deux valeurs
+            // La premiere valeur est 224
+            if (key == 224)
+            {
+                // Lecture du code de la fleche
+                key = _getch();
+
+                // Fleche du haut
+                if (key == 72)
+                {
+                    rowCursor = (rowCursor + 2) % 3;
+                }
+
+                // Fleche du bas
+                else if (key == 80)
+                {
+                    rowCursor = (rowCursor + 1) % 3;
+                }
+
+                // Fleche de gauche
+                else if (key == 75)
+                {
+                    columnCursor = (columnCursor + 2) % 3;
+                }
+
+                // Fleche de droite
+                else if (key == 77)
+                {
+                    columnCursor = (columnCursor + 1) % 3;
+                }
+            }
+
+            // Deplacement vers le haut avec Z
+            else if (key == 'z' || key == 'Z')
+            {
+                rowCursor = (rowCursor + 2) % 3;
+            }
+
+            // Deplacement vers le bas avec S
+            else if (key == 's' || key == 'S')
+            {
+                rowCursor = (rowCursor + 1) % 3;
+            }
+
+            // Deplacement vers la gauche avec Q
+            else if (key == 'q' || key == 'Q')
+            {
+                columnCursor = (columnCursor + 2) % 3;
+            }
+
+            // Deplacement vers la droite avec D
+            else if (key == 'd' || key == 'D')
+            {
+                columnCursor = (columnCursor + 1) % 3;
+            }
+
+            // Echap : quitter completement le programme
+            else if (key == 27)
+            {
+                return 0;
+            }
+
+            // Entree : placer un symbole
+            else if (key == 13)
+            {
+                // Si la case est deja occupee, on ignore le coup
+                if (board[rowCursor][columnCursor] != ' ')
+                {
+                    continue;
+                }
+
+                // Attribution du symbole selon le joueur actuel
+                char symbol = currentPlayer == 1 ? 'X' : 'O';
+
+                // Placement du symbole dans le tableau 2D
+                board[rowCursor][columnCursor] = symbol;
+
+                // Verification de la victoire
+                if (hasWon(board, symbol))
+                {
+                    drawBoard(
+                        board,
+                        rowCursor,
+                        columnCursor,
+                        player1,
+                        player2,
+                        currentPlayer
+                    );
+
+                    // Attribution du point au gagnant
+                    if (currentPlayer == 1)
+                    {
+                        ++player1.score;
+                        cout << player1.name << " a gagne!" << endl;
+                    }
+                    else
+                    {
+                        ++player2.score;
+                        cout << player2.name << " a gagne!" << endl;
+                    }
+
+                    // Fin de la partie actuelle
+                    break;
+                }
+
+                // Verification du match nul
+                if (isFull(board))
+                {
+                    drawBoard(
+                        board,
+                        rowCursor,
+                        columnCursor,
+                        player1,
+                        player2,
+                        currentPlayer
+                    );
+
+                    cout << "Match nul!" << endl;
+
+                    // Fin de la partie actuelle
+                    break;
+                }
+
+                // Changement de joueur
+                currentPlayer = currentPlayer == 1 ? 2 : 1;
+            }
+        }
+
+        // Propose de recommencer ou de quitter
+        cout << "Appuyez sur R pour rejouer ou Echap pour quitter."
+            << endl;
+
+        while (true)
+        {
+            int key = _getch();
+
+            // R : recommencer une partie
+            if (key == 'r' || key == 'R')
+            {
+                break;
+            }
+
+            // Echap : quitter le programme
+            if (key == 27)
+            {
+                return 0;
+            }
+        }
+    }
+
+    return 0;
+}
